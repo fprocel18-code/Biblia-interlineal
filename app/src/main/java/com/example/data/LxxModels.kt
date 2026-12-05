@@ -203,9 +203,17 @@ data class RandomVerseSample(
 )
 
 enum class AppTab(val route: String) {
+    HOME("home"),
     INTERLINEAR("interlinear"),
     LEARN("learn"),
     MANUSCRIPT("manuscript"),
     SEARCH("search"),
     VERIFICATION("verification")
 }
+
+enum class NtTextFilterMode(val label: String) {
+    NA28("Texto Crítico NA28"),
+    TR("Textus Receptus (TR)"),
+    TAGNT("TAGNT Completo")
+}
+

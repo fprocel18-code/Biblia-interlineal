@@ -6,13 +6,17 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -25,6 +29,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -37,10 +42,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import com.example.R
 import com.example.data.BibleBookMeta
 import com.example.ui.theme.GentiumPlusFamily
 
@@ -162,127 +170,216 @@ fun FilterToggleChip(
     }
 }
 
+private enum class TestamentFilter { ALL, LXX, NT }
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun BookPickerDialog(
     books: List<BibleBookMeta>,
     selectedBookId: String,
-    onSelectBook: (String) -> Unit,
+    onSelectBook: (String, String) -> Unit,
     onDismiss: () -> Unit
 ) {
+    var testamentFilter by remember { mutableStateOf(TestamentFilter.ALL) }
     var filterQuery by remember { mutableStateOf("") }
-    val filtered = remember(books, filterQuery) {
+    var chosenBook by remember { mutableStateOf<BibleBookMeta?>(null) }
+
+    val filteredBooks = remember(books, testamentFilter, filterQuery) {
         val q = filterQuery.trim().lowercase()
-        if (q.isEmpty()) books
-        else books.filter {
-            it.nameEs.lowercase().contains(q) ||
-                it.nameGreek.lowercase().contains(q) ||
-                it.group.lowercase().contains(q)
+        books.filter { b ->
+            val matchesTestament = when (testamentFilter) {
+                TestamentFilter.ALL -> true
+                TestamentFilter.LXX -> b.testament == "LXX"
+                TestamentFilter.NT -> b.testament == "NT"
+            }
+            val matchesQuery = q.isEmpty() || b.nameEs.lowercase().contains(q) || b.nameGreek.lowercase().contains(q) || b.group.lowercase().contains(q)
+            matchesTestament && matchesQuery
         }
     }
-    val grouped = remember(filtered) {
-        filtered.groupBy { "${if (it.testament == "LXX") "AT LXX" else "NT"} · ${it.group}" }
+
+    val groupedBooks = remember(filteredBooks) {
+        filteredBooks.groupBy { "${if (it.testament == "LXX") "AT Septuaginta" else "NT"} · ${it.group}" }
     }
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .widthIn(max = 520.dp)
-                .heightIn(max = 560.dp),
-            shape = RoundedCornerShape(20.dp),
+                .widthIn(max = 600.dp)
+                .heightIn(max = 640.dp),
+            shape = RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.surface,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
         ) {
-            Column(modifier = Modifier.padding(16.dp)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = "Seleccionar libro (${books.size})",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    IconButton(onClick = onDismiss) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = "Cerrar selector de libros"
+                    Column {
+                        Text(
+                            text = if (chosenBook == null) "Biblioteca Bíblica · 86 Libros" else chosenBook!!.nameEs,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
                         )
+                        Text(
+                            text = if (chosenBook == null) "Selecciona un libro para ver sus capítulos" else "${chosenBook!!.nameGreek} · ${chosenBook!!.chaptersCount} capítulos",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    IconButton(onClick = onDismiss) {
+                        Icon(Icons.Default.Close, contentDescription = "Cerrar")
                     }
                 }
 
-                Spacer(modifier = Modifier.height(8.dp))
+                if (chosenBook == null) {
+                    SegmentedTabs(
+                        items = listOf(
+                            TestamentFilter.ALL to "Todos (86)",
+                            TestamentFilter.LXX to "AT LXX (59)",
+                            TestamentFilter.NT to "NT (27)"
+                        ),
+                        selected = testamentFilter,
+                        onSelect = { testamentFilter = it },
+                        tagPrefix = "testament_filter"
+                    )
 
-                OutlinedTextField(
-                    value = filterQuery,
-                    onValueChange = { filterQuery = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    placeholder = { Text("Filtrar libro en español o griego…") },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Default.Search,
-                            contentDescription = null
-                        )
-                    },
-                    shape = RoundedCornerShape(12.dp)
-                )
+                    OutlinedTextField(
+                        value = filterQuery,
+                        onValueChange = { filterQuery = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        placeholder = { Text("Buscar libro (ej. Génesis, Mateo, Salmos)…") },
+                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                        shape = RoundedCornerShape(12.dp)
+                    )
 
-                Spacer(modifier = Modifier.height(10.dp))
-
-                LazyColumn(
-                    modifier = Modifier.weight(1f, fill = false),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    grouped.forEach { (groupLabel, groupBooks) ->
-                        item(key = "hdr_$groupLabel") {
-                            Text(
-                                text = groupLabel,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(top = 10.dp, bottom = 4.dp, start = 4.dp)
-                            )
-                        }
-                        items(groupBooks, key = { it.id }) { book ->
-                            val isSelected = book.id == selectedBookId
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 48.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .clickable {
-                                        onSelectBook(book.id)
-                                        onDismiss()
+                    LazyColumn(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        groupedBooks.forEach { (groupLabel, groupList) ->
+                            item(key = "group_$groupLabel") {
+                                Text(
+                                    text = groupLabel,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
+                                )
+                            }
+                            items(groupList, key = { it.id }) { book ->
+                                Surface(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .clickable { chosenBook = book },
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = if (book.id == selectedBookId) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                                    border = BorderStroke(1.dp, if (book.id == selectedBookId) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(14.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = book.nameEs,
+                                                style = MaterialTheme.typography.titleMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                            Spacer(modifier = Modifier.height(2.dp))
+                                            Text(
+                                                text = "${book.nameGreek} · ${book.chaptersCount} caps. · ${book.versesCount} vers.",
+                                                fontFamily = GentiumPlusFamily,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        Icon(
+                                            painter = painterResource(R.drawable.ic_call_made),
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(18.dp)
+                                        )
                                     }
-                                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = book.nameEs,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Text(
-                                        text = "${book.nameGreek} · ${book.chaptersCount} caps.",
-                                        fontFamily = GentiumPlusFamily,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                if (isSelected) {
-                                    Icon(
-                                        imageVector = Icons.Default.Check,
-                                        contentDescription = "Libro seleccionado",
-                                        tint = MaterialTheme.colorScheme.primary
-                                    )
                                 }
                             }
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        }
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedButton(
+                            onClick = { chosenBook = null },
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Text("← Volver a la lista de libros")
+                        }
+                        Text(
+                            text = "Elige un capítulo",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
+                    LazyColumn(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        item(key = "chapter_grid") {
+                            val chapCount = chosenBook!!.chaptersCount.let { if (it <= 0) 1 else it }
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                for (chNum in 1..chapCount) {
+                                    Surface(
+                                        modifier = Modifier
+                                            .size(56.dp)
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .clickable {
+                                                onSelectBook(chosenBook!!.id, chNum.toString())
+                                                onDismiss()
+                                            },
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = MaterialTheme.colorScheme.surfaceVariant,
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier.fillMaxSize(),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = chNum.toString(),
+                                                style = MaterialTheme.typography.titleMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }

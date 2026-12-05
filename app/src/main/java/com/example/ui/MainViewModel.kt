@@ -11,6 +11,7 @@ import com.example.data.BookCorpus
 import com.example.data.CompactVerse
 import com.example.data.CorpusRepository
 import com.example.data.LemmaConcordanceEntry
+import com.example.data.NtTextFilterMode
 import com.example.data.RandomVerseSample
 import com.example.data.RawCcatWord
 import com.example.data.TbesgAll
@@ -49,7 +50,7 @@ data class ImageHotspot(
 )
 
 data class MainUiState(
-    val activeTab: AppTab = AppTab.INTERLINEAR,
+    val activeTab: AppTab = AppTab.HOME,
     val interlinearMode: InterlinearMode = InterlinearMode.BATCH1,
     val activeBookId: String = "lxx_gen",
     val activeChapterKey: String = "1",
@@ -74,7 +75,8 @@ data class MainUiState(
     val uploadedMlxxName: String = "",
     val uploadedMlxxPreview: List<ParsedMlxxVersePreview>? = null,
     val manuscriptImageUri: Uri? = null,
-    val manuscriptHotspots: List<ImageHotspot> = emptyList()
+    val manuscriptHotspots: List<ImageHotspot> = emptyList(),
+    val ntTextFilterMode: NtTextFilterMode = NtTextFilterMode.NA28
 )
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -160,7 +162,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private suspend fun loadBookInternal(bookId: String) {
         _uiState.update { it.copy(loadingBook = true) }
         try {
-            val bookData = repository.loadBook(bookId)
+            val mode = _uiState.value.ntTextFilterMode
+            val bookData = repository.loadBook(bookId, mode)
             val occIndex = repository.getOrBuildBookOccurrences(bookData)
             cachedBookOccurrences = bookData.id to occIndex
 
@@ -206,6 +209,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
         }
+    }
+
+    fun setNtFilterMode(mode: NtTextFilterMode) {
+        _uiState.update { it.copy(ntTextFilterMode = mode) }
+        loadBook(_uiState.value.activeBookId)
     }
 
     private fun rebuildCurrentCorpusWords() {

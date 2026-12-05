@@ -166,8 +166,9 @@ fun InterlinearScreen(
         BookPickerDialog(
             books = filteredCatalog,
             selectedBookId = activeBookId,
-            onSelectBook = { bookId ->
+            onSelectBook = { bookId, chapterKey ->
                 onSelectBook(bookId)
+                onNavigate(chapterKey, "1")
                 onModeChange(InterlinearMode.CORPUS)
             },
             onDismiss = { showBookDialog = false }

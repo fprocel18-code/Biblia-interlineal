@@ -56,10 +56,12 @@ import com.example.ui.components.SegmentedTabs
 import com.example.ui.theme.GentiumPlusFamily
 import com.example.ui.theme.JetBrainsMonoFamily
 import com.example.utils.CcatParser
+import com.example.utils.StrongEsEntry
+import com.example.utils.StrongEsDictionary
 import java.text.NumberFormat
 import java.util.Locale
 
-private enum class SearchScope { GLOBAL, BOOK }
+private enum class SearchScope { GLOBAL, BOOK, STRONG_ES }
 private enum class BookSearchMode { LEMMA, FORM, MORPH }
 
 private data class GlobalHit(
@@ -205,7 +207,10 @@ fun SearchScreen(
         BookPickerDialog(
             books = catalog,
             selectedBookId = activeBookId,
-            onSelectBook = onSelectBook,
+            onSelectBook = { bId, chNum ->
+                onSelectBook(bId)
+                onJumpToBookVerse(bId, chNum, "1")
+            },
             onDismiss = { showBookDialog = false }
         )
     }

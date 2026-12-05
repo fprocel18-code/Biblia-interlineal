@@ -16,8 +16,8 @@ class CorpusRepository(private val context: Context) {
     private val gson = Gson()
 
     // Bounded caches to avoid OOM on 32-bit ARMv7-A devices (e.g., Samsung Galaxy A03)
-    private val bookCache = LruCache<String, BookCorpus>(3)
-    private val bookOccurrenceCache = LruCache<String, Map<String, BookLemmaOccurrence>>(3)
+    private val bookCache = LruCache<String, BookCorpus>(6)
+    private val bookOccurrenceCache = LruCache<String, Map<String, BookLemmaOccurrence>>(6)
     private val tflsjShardCache = LruCache<Int, Map<String, TflsjEntry>>(4)
 
     private val bookMutex = Mutex()
@@ -73,20 +73,43 @@ class CorpusRepository(private val context: Context) {
         }
     }
 
-    suspend fun loadBook(bookId: String): BookCorpus = withContext(Dispatchers.IO) {
-        synchronized(bookCache) { bookCache.get(bookId) }?.let { return@withContext it }
+    suspend fun loadBook(bookId: String, ntFilterMode: NtTextFilterMode = NtTextFilterMode.NA28): BookCorpus = withContext(Dispatchers.IO) {
+        val cacheKey = "$bookId-$ntFilterMode"
+        synchronized(bookCache) { bookCache.get(cacheKey) }?.let { return@withContext it }
         bookMutex.withLock {
-            synchronized(bookCache) { bookCache.get(bookId) }?.let { return@withContext it }
-            val book = context.assets.open("data/books/$bookId.json").use { stream ->
+            synchronized(bookCache) { bookCache.get(cacheKey) }?.let { return@withContext it }
+            val rawBook = context.assets.open("data/books/$bookId.json").use { stream ->
                 InputStreamReader(stream, Charsets.UTF_8).use { reader ->
                     gson.fromJson(reader, BookCorpus::class.java)
                 }
             }
+            val book = if (rawBook.testament == "NT" && ntFilterMode == NtTextFilterMode.NA28) {
+                applyNa28Filter(rawBook)
+            } else {
+                rawBook
+            }
             synchronized(bookCache) {
-                bookCache.put(bookId, book)
+                bookCache.put(cacheKey, book)
             }
             book
         }
+    }
+
+    private fun applyNa28Filter(book: BookCorpus): BookCorpus {
+        val filteredChapters = book.chapters.map { ch ->
+            val filteredVerses = ch.vs.filterNot { vs ->
+                // Omit Acts 8:37 in NA28 strict mode
+                book.id == "nt_act" && ch.c == "8" && vs.v == "37"
+            }.map { vs ->
+                // Filter out TR-exclusive words where ed == "TR" (e.g. Comma Johanneum, Rev 1:11 TR clause)
+                val filteredWords = vs.w.filter { w ->
+                    w.ed != "TR"
+                }
+                vs.copy(w = filteredWords)
+            }.filter { it.w.isNotEmpty() }
+            ch.copy(vs = filteredVerses)
+        }.filter { it.vs.isNotEmpty() }
+        return book.copy(chapters = filteredChapters)
     }
 
     suspend fun getOrBuildBookOccurrences(book: BookCorpus): Map<String, BookLemmaOccurrence> =

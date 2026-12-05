@@ -61,6 +61,7 @@ import com.example.ui.MainUiState
 import com.example.ui.MainViewModel
 import com.example.ui.components.WordDetailBottomSheet
 import com.example.ui.components.WordDetailSidebar
+import com.example.ui.screens.HomeBrowseScreen
 import com.example.ui.screens.InterlinearScreen
 import com.example.ui.screens.LearnGreekScreen
 import com.example.ui.screens.ManuscriptScreen
@@ -96,6 +97,7 @@ private data class NavTabItem(
 )
 
 private val NAV_ITEMS = listOf(
+    NavTabItem(AppTab.HOME, R.string.nav_home, drawableRes = R.drawable.ic_book),
     NavTabItem(AppTab.INTERLINEAR, R.string.nav_interlinear, drawableRes = R.drawable.ic_auto_stories),
     NavTabItem(AppTab.LEARN, R.string.nav_learn, drawableRes = R.drawable.ic_school),
     NavTabItem(AppTab.MANUSCRIPT, R.string.nav_manuscript, drawableRes = R.drawable.ic_image),
@@ -108,9 +110,9 @@ private fun SeptuagintaAppShell(
     uiState: MainUiState,
     viewModel: MainViewModel
 ) {
-    if (uiState.activeTab != AppTab.INTERLINEAR) {
+    if (uiState.activeTab != AppTab.HOME) {
         BackHandler {
-            viewModel.setActiveTab(AppTab.INTERLINEAR)
+            viewModel.setActiveTab(AppTab.HOME)
         }
     }
 
@@ -131,7 +133,7 @@ private fun SeptuagintaAppShell(
             topBar = {
                 ScholarTopBar(
                     darkMode = uiState.darkMode,
-                    onBrandClick = { viewModel.jumpToBookVerse("lxx_gen", "1", "1") },
+                    onBrandClick = { viewModel.setActiveTab(AppTab.HOME) },
                     onToggleDarkMode = { viewModel.toggleDarkMode() }
                 )
             },
@@ -229,44 +231,56 @@ private fun SeptuagintaAppShell(
                             .widthIn(max = 880.dp)
                             .padding(top = 14.dp)
                     ) {
-                        // Scholarly context header
-                        val headerTitle = when (uiState.activeTab) {
-                            AppTab.INTERLINEAR ->
-                                if (uiState.interlinearMode == InterlinearMode.BATCH1) {
-                                    "Génesis 1:1–5 · Interlineal griego–español"
-                                } else {
-                                    "${activeBookMeta?.nameEs ?: "Corpus bíblico"} · Interlineal griego–español"
-                                }
-                            AppTab.LEARN -> "Aprender griego bíblico desde cero"
-                            AppTab.MANUSCRIPT -> "Vista fotografía y transcripción uncial"
-                            AppTab.SEARCH -> "Concordancia y búsqueda bíblica (86 libros)"
-                            AppTab.VERIFICATION -> "JSON estructurado, discrepancias y muestra"
-                        }
+                        if (uiState.activeTab != AppTab.HOME) {
+                            // Scholarly context header
+                            val headerTitle = when (uiState.activeTab) {
+                                AppTab.HOME -> ""
+                                AppTab.INTERLINEAR ->
+                                    if (uiState.interlinearMode == InterlinearMode.BATCH1) {
+                                        "Génesis 1:1–5 · Interlineal griego–español"
+                                    } else {
+                                        "${activeBookMeta?.nameEs ?: "Corpus bíblico"} · Interlineal griego–español"
+                                    }
+                                AppTab.LEARN -> "Aprender griego bíblico desde cero"
+                                AppTab.MANUSCRIPT -> "Vista fotografía y transcripción uncial"
+                                AppTab.SEARCH -> "Concordancia y búsqueda bíblica (86 libros)"
+                                AppTab.VERIFICATION -> "JSON estructurado, discrepancias y muestra"
+                            }
 
-                        Text(
-                            text = headerTitle,
-                            fontFamily = GentiumPlusFamily,
-                            style = MaterialTheme.typography.headlineMedium,
-                            color = MaterialTheme.colorScheme.onBackground
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = stringResource(R.string.app_subtitle),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        uiState.corpusError?.let { err ->
-                            Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                text = err,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.error
+                                text = headerTitle,
+                                fontFamily = GentiumPlusFamily,
+                                style = MaterialTheme.typography.headlineMedium,
+                                color = MaterialTheme.colorScheme.onBackground
                             )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = stringResource(R.string.app_subtitle),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            uiState.corpusError?.let { err ->
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = err,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(14.dp))
                         }
-                        Spacer(modifier = Modifier.height(14.dp))
 
                         Box(modifier = Modifier.weight(1f)) {
                             when (uiState.activeTab) {
+                                AppTab.HOME -> HomeBrowseScreen(
+                                    catalog = uiState.catalog,
+                                    selectedBookId = uiState.activeBookId,
+                                    onSelectBookAndNavigate = { bId, chNum ->
+                                        viewModel.jumpToBookVerse(bId, chNum, "1")
+                                        viewModel.setActiveTab(AppTab.INTERLINEAR)
+                                    }
+                                )
+
                                 AppTab.INTERLINEAR -> InterlinearScreen(
                                     batchVerses = uiState.batch1?.verses ?: emptyList(),
                                     catalog = uiState.catalog,
